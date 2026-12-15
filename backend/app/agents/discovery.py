@@ -1,0 +1,115 @@
+"""Discovery Agent.
+
+Input:  {"keywords": str, "type": str, "country": str|None, "limit": int,
+         "keyword_sets": [str]|None, "broad": bool,
+         "client": httpx.Client|None (tests only)}
+Output: {"agent": "discovery", "status": ..., "data": {"opportunities": [...],
+         "sources": [{"source","status","reason","count"}]}}
+Aggregates the VERIFIED funding sources (NSF, NIH, Grants.gov) and adds
+link-out records for the PARTIAL sources (EURAXESS, DAAD, Erasmus+,
+EU Funding & Tenders) — title, source, official URL and the note
+"no live feed — visit the source site". Never invents listings.
+
+With ``broad: true`` (or an explicit ``keyword_sets`` list) the agent
+runs several keyword sets and aggregates + dedupes the results, capped
+at ``limit`` — so one discovery call returns a much fuller list than a
+single keyword. The single-keyword path is unchanged.
+"""
+from datetime import date
+
+from app.agents.base import BaseAgent
+from app.clients import search_grants_gov, search_nih, search_nsf
+from app.dedupe import is_duplicate_opportunity
+from app.sources import LINK_OUT_NOTE, PARTIAL_LINK_OUTS
+
+# Default keyword sets used when broad discovery is requested.
+DEFAULT_BROAD_KEYWORD_SETS = [
+    "artificial intelligence",
+    "machine learning",
+    "research grants",
+    "scholarships",
+    "fellowships",
+    "postdoctoral",
+    "health research",
+    "engineering",
+]
+
+DEFAULT_LIMIT = 25
+
+
+class DiscoveryAgent(BaseAgent):
+    name = "discovery"
+
+    def run(self, payload: dict) -> dict:
+        keywords = payload.get("keywords", "")
+        keyword_sets = payload.get("keyword_sets")
+        broad = payload.get("broad", False)
+        if broad and not keyword_sets:
+            keyword_sets = list(DEFAULT_BROAD_KEYWORD_SETS)
+        if keyword_sets:
+            keyword_list = [str(k).strip() for k in keyword_sets if str(k).strip()]
+        else:
+            keyword_list = [keywords]
+        if not keyword_list:
+            keyword_list = [""]
+
+        opp_type = payload.get("type", "funding")
+        country = payload.get("country")
+        limit = int(payload.get("limit", DEFAULT_LIMIT))
+        client = payload.get("client")
+        opportunities, statuses = [], []
+        degraded = False
+
+        # Split the total limit across keyword sets so one call stays
+        # bounded; a single keyword keeps the old behaviour (limit per source).
+        per_keyword_limit = max(1, limit // len(keyword_list)) if len(keyword_list) > 1 else limit
+
+        for kw in keyword_list:
+            for fn in (search_nsf, search_nih, search_grants_gov):
+                try:
+                    items, st = fn(kw, per_keyword_limit, client=client)
+                except Exception as exc:  # noqa: BLE001
+                    items, st = [], {"source": fn.__name__, "status": "error", "reason": str(exc), "count": 0}
+                statuses.append(st)
+                if st["status"] != "ok":
+                    degraded = True
+                for item in items:
+                    item["type"] = opp_type
+                    if country:
+                        item["country"] = country
+                    if not is_duplicate_opportunity(item, opportunities):
+                        opportunities.append(item)
+        # Merge per-source statuses across keyword sets (sum counts, keep
+        # the worst status) so "sources" stays one entry per source.
+        merged = {}
+        for st in statuses:
+            key = st["source"]
+            if key not in merged:
+                merged[key] = dict(st)
+            else:
+                prev = merged[key]
+                prev["count"] = prev.get("count", 0) + st.get("count", 0)
+                if st["status"] != "ok":
+                    prev["status"] = st["status"]
+                    prev["reason"] = st.get("reason") or prev.get("reason", "")
+        statuses = list(merged.values())
+
+        # Link-out records for PARTIAL sources (no live feed).
+        for lo in PARTIAL_LINK_OUTS:
+            if opp_type in lo["types"]:
+                rec = {"source": lo["key"], "external_id": "link-out",
+                       "title": lo["title"], "type": opp_type,
+                       "description": None, "funder": lo["name"],
+                       "country": None, "amount": None, "deadline": None,
+                       "source_url": lo["url"], "verified_at": date.today().isoformat(),
+                       "is_link_out": True, "note": LINK_OUT_NOTE,
+                       "requirements": {}, "raw_payload": {}}
+                if not is_duplicate_opportunity(rec, opportunities):
+                    opportunities.append(rec)
+                statuses.append({"source": lo["key"], "status": "ok",
+                                 "reason": LINK_OUT_NOTE, "count": 1,
+                                 "checked_at": date.today().isoformat()})
+        return {"agent": self.name,
+                "status": "degraded" if degraded else "ok",
+                "data": {"opportunities": opportunities[:limit + len(PARTIAL_LINK_OUTS)],
+                         "sources": statuses}}

@@ -1,0 +1,18 @@
+# Core runtime dependencies — light install, no model downloads.
+# sentence-transformers and torch are OPTIONAL (see requirements-optional.txt).
+fastapi==0.115.6
+uvicorn[standard]==0.30.6
+SQLAlchemy==2.0.36
+pydantic==2.9.2
+email-validator==2.2.0
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
+httpx==0.27.2
+APScheduler==3.10.4
+PyMuPDF==1.24.10
+python-docx==1.1.2
+pdfplumber==0.11.4
+scikit-learn==1.5.2
+python-multipart==0.0.9
+python-dotenv==1.0.1

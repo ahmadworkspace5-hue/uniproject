@@ -1,0 +1,5 @@
+# Optional dependencies — install ONLY if you want local embeddings or PDF extras.
+# The app starts and all matching works without these (TF-IDF fallback).
+# Install with: pip install -r requirements-optional.txt
+sentence-transformers==2.7.0
+torch==2.4.1
