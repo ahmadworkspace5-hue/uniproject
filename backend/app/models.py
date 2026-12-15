@@ -250,6 +250,7 @@ class UserDocument(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     kind = Column(String(60), nullable=False)  # cnic|transcript|degree|...
+    label = Column(String(200), nullable=True)  # user's own label, e.g. "BS degree - PU"
     filename = Column(String(300), nullable=False)
     stored_name = Column(String(300), nullable=False)
     size_bytes = Column(Integer, nullable=True)

@@ -268,11 +268,19 @@ export const journeyApi = {
 export const documentsApi = {
   kinds: () => api("/api/documents/kinds"),
   list: () => api("/api/documents", { auth: true }),
-  upload: (kind, file) => {
+  upload: (kind, file, label) => {
     const form = new FormData();
     form.append("kind", kind);
+    if (label) form.append("label", label);
     form.append("file", file);
     return api("/api/documents", { method: "POST", body: form, auth: true, isForm: true });
+  },
+  previewUrl: async (id) => {
+    const res = await fetch(`${API_BASE}/api/documents/${encodeURIComponent(id)}/download`, {
+      headers: { Authorization: `Bearer ${getToken()}` },
+    });
+    if (!res.ok) throw new Error("Preview nahi mil saka.");
+    return URL.createObjectURL(await res.blob());
   },
   remove: (id) => api(`/api/documents/${encodeURIComponent(id)}`, { method: "DELETE", auth: true }),
   discoverRequirements: (applicationId) =>

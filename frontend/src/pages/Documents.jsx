@@ -11,6 +11,41 @@ import {
   btnSecondary,
 } from "../components/ui";
 
+function DocumentPreview({ doc }) {
+  const [url, setUrl] = useState(null);
+  const isImage = /\.(jpg|jpeg|png)$/i.test(doc.filename || "");
+  useEffect(() => {
+    if (!isImage) return;
+    let objectUrl = null;
+    let cancelled = false;
+    documentsApi
+      .previewUrl(doc.id)
+      .then((u) => {
+        objectUrl = u;
+        if (!cancelled) setUrl(u);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [doc.id, isImage]);
+  if (isImage && url) {
+    return (
+      <img
+        src={url}
+        alt={doc.label || doc.kind_label}
+        className="h-28 w-full rounded-xl object-cover ring-1 ring-ink-100"
+      />
+    );
+  }
+  return (
+    <div className="flex h-28 w-full items-center justify-center rounded-xl bg-primary-50 text-3xl text-primary-600 ring-1 ring-primary-100" aria-hidden="true">
+      {/\.pdf$/i.test(doc.filename || "") ? "PDF" : "DOC"}
+    </div>
+  );
+}
+
 function formatSize(bytes) {
   if (!bytes) return "";
   if (bytes < 1024) return `${bytes} B`;
@@ -27,6 +62,7 @@ export default function Documents() {
   const [documents, setDocuments] = useState([]);
   const [kinds, setKinds] = useState([]);
   const [kind, setKind] = useState("cnic");
+  const [label, setLabel] = useState("");
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -56,8 +92,9 @@ export default function Documents() {
     setBusy(true);
     setNotice(null);
     try {
-      await documentsApi.upload(kind, file);
+      await documentsApi.upload(kind, file, label.trim());
       setFile(null);
+      setLabel("");
       setNotice("Document vault mein save ho gaya.");
       load();
     } catch (err) {
@@ -116,6 +153,15 @@ export default function Documents() {
             </select>
           </label>
           <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-ink-600">Apna label likho (taake pehchan ho)</span>
+            <input
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="Misal: BS Degree — Punjab University"
+              className="w-64 rounded-lg border border-ink-300 bg-white px-3 py-2 text-sm font-medium text-ink-700 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+            />
+          </label>
+          <label className="block">
             <span className="mb-1 block text-xs font-semibold text-ink-600">File (PDF, JPG, PNG, DOC — max 15 MB)</span>
             <input
               type="file"
@@ -147,22 +193,26 @@ export default function Documents() {
             {documents.map((doc, i) => (
               <li
                 key={doc.id}
-                className="card card-hover card-in flex items-start justify-between gap-3 p-4"
+                className="card card-hover card-in p-4"
                 style={{ animationDelay: `${Math.min(i, 8) * 60}ms` }}
               >
-                <div>
-                  <p className="text-sm font-bold text-ink-900">{doc.kind_label}</p>
-                  <p className="mt-0.5 break-all text-xs text-ink-500">
-                    {doc.filename}
-                    {doc.size_bytes ? ` · ${formatSize(doc.size_bytes)}` : ""}
-                  </p>
-                  <span className="mt-2 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
-                    ✓ Tayyar hai
-                  </span>
+                <DocumentPreview doc={doc} />
+                <div className="mt-3 flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-ink-900">{doc.label || doc.kind_label}</p>
+                    <p className="mt-0.5 text-xs font-semibold text-primary-700">{doc.kind_label}</p>
+                    <p className="mt-0.5 break-all text-xs text-ink-500">
+                      {doc.filename}
+                      {doc.size_bytes ? ` · ${formatSize(doc.size_bytes)}` : ""}
+                    </p>
+                    <span className="mt-2 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                      ✓ Tayyar hai
+                    </span>
+                  </div>
+                  <button type="button" onClick={() => remove(doc.id)} className={btnSecondary}>
+                    Delete
+                  </button>
                 </div>
-                <button type="button" onClick={() => remove(doc.id)} className={btnSecondary}>
-                  Delete
-                </button>
               </li>
             ))}
           </ul>

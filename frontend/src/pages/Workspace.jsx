@@ -254,6 +254,48 @@ export default function Workspace() {
   }, [checklist]);
   const progress = data?.progress_percent ?? localProgress;
 
+  const [discoverBusy, setDiscoverBusy] = useState(false);
+  const discoverRequirements = async () => {
+    setDiscoverBusy(true);
+    say("");
+    try {
+      const res = await documentsApi.discoverRequirements(id);
+      if (res?.checklist) {
+        setChecklist(
+          res.checklist.map((item) => ({
+            key: item.key,
+            label: item.label || labelizeField(item.key),
+            status: item.status || "pending",
+            note: item.note || "",
+            kind: item.kind || null,
+            source: item.source || null,
+          }))
+        );
+      }
+      const missingCount = (res?.missing || []).length;
+      const where =
+        res?.source === "official_page"
+          ? "Official website se parh kar checklist bana di hai."
+          : "Official page se list nahi mil saki, standard checklist bana di hai — final list portal par confirm kar lena.";
+      say(
+        `${where} ${missingCount > 0 ? `${missingCount} document(s) abhi tayyar karne hain — neeche tick karte jao.` : "Saare documents vault mein tayyar hain."}`
+      );
+    } catch (err) {
+      say(err.message || "Required documents nahi mil sake.", true);
+    } finally {
+      setDiscoverBusy(false);
+    }
+  };
+
+  const [autoDiscoverTried, setAutoDiscoverTried] = useState(false);
+  useEffect(() => {
+    if (loading || autoDiscoverTried || checklist.length === 0) return;
+    if (checklist.some((c) => c.kind)) return;
+    setAutoDiscoverTried(true);
+    discoverRequirements();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, checklist, autoDiscoverTried]);
+
   if (loading) return <Loading label="Opening your application workspace..." />;
   if (error && isBackendUnreachable(error)) return <BackendDown error={error} />;
   if (error) {
@@ -307,39 +349,6 @@ export default function Workspace() {
       say(err.message || "Could not save the checklist.", true);
     } finally {
       setChecklistBusy(false);
-    }
-  };
-
-  const [discoverBusy, setDiscoverBusy] = useState(false);
-  const discoverRequirements = async () => {
-    setDiscoverBusy(true);
-    say("");
-    try {
-      const res = await documentsApi.discoverRequirements(id);
-      if (res?.checklist) {
-        setChecklist(
-          res.checklist.map((item) => ({
-            key: item.key,
-            label: item.label || labelizeField(item.key),
-            status: item.status || "pending",
-            note: item.note || "",
-            kind: item.kind || null,
-            source: item.source || null,
-          }))
-        );
-      }
-      const missingCount = (res?.missing || []).length;
-      const where =
-        res?.source === "official_page"
-          ? "Official website se parh kar checklist bana di hai."
-          : "Official page se list nahi mil saki, standard checklist bana di hai — final list portal par confirm kar lena.";
-      say(
-        `${where} ${missingCount > 0 ? `${missingCount} document(s) abhi tayyar karne hain — neeche tick karte jao.` : "Saare documents vault mein tayyar hain."}`
-      );
-    } catch (err) {
-      say(err.message || "Required documents nahi mil sake.", true);
-    } finally {
-      setDiscoverBusy(false);
     }
   };
 
@@ -704,6 +713,38 @@ export default function Workspace() {
             </span>
           }
         >
+          {(() => {
+            const docItems = checklist.filter((c) => c.kind);
+            if (docItems.length === 0) return null;
+            const ready = docItems.filter((c) => c.status === "done");
+            const missing = docItems.filter((c) => c.status !== "done" && c.status !== "not_applicable");
+            const allReady = missing.length === 0;
+            return (
+              <div className={`mb-4 rounded-2xl p-4 ring-1 ${allReady ? "bg-emerald-50 ring-emerald-200" : "bg-amber-50 ring-amber-200"}`}>
+                <p className="text-sm font-extrabold text-ink-900">
+                  {allReady
+                    ? "✓ Admission ke liye saare documents tayyar hain — ab official portal par apply kar do."
+                    : `Documents report: ${ready.length} tayyar, ${missing.length} abhi baqi hain.`}
+                </p>
+                {ready.length > 0 && (
+                  <p className="mt-1 text-sm text-emerald-800">
+                    Tayyar: {ready.map((c) => c.label).join(", ")}
+                  </p>
+                )}
+                {missing.length > 0 && (
+                  <p className="mt-1 text-sm text-amber-900">
+                    Ye wala bhi tayyar kar lo: {missing.map((c) => c.label).join(", ")} —{" "}
+                    <Link to="/documents" className="font-bold underline">Document Vault</Link> mein upload karke yahan tick kar do.
+                  </p>
+                )}
+                {allReady && officialUrl && (
+                  <a href={officialUrl} target="_blank" rel="noreferrer" className={`${btnPrimary} mt-3 inline-block`}>
+                    Official portal par apply karo →
+                  </a>
+                )}
+              </div>
+            );
+          })()}
           <div className="mb-4 overflow-hidden rounded-full bg-ink-100 ring-1 ring-ink-200/70" role="progressbar" aria-valuenow={localProgress} aria-valuemin={0} aria-valuemax={100} aria-label={`Checklist ${localProgress}% complete`}>
             <div className="h-2.5 rounded-full bg-gradient-to-r from-primary-600 via-violet-500 to-accent-500 transition-all duration-500" style={{ width: `${localProgress}%` }} />
           </div>

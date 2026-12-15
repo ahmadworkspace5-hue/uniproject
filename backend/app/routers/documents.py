@@ -31,6 +31,7 @@ def _doc_dict(d: UserDocument) -> dict:
     return {
         "id": d.id, "kind": d.kind,
         "kind_label": DOCUMENT_CATALOG.get(d.kind, (d.kind,))[0],
+        "label": d.label or DOCUMENT_CATALOG.get(d.kind, (d.kind,))[0],
         "filename": d.filename, "size_bytes": d.size_bytes,
         "uploaded_at": d.created_at.isoformat() if d.created_at else None,
     }
@@ -53,6 +54,7 @@ def list_documents(db: Session = Depends(get_db),
 
 @router.post("/documents", status_code=201)
 async def upload_document(kind: str = Form(...),
+                          label: str | None = Form(None),
                           file: UploadFile = File(...),
                           db: Session = Depends(get_db),
                           current: User = Depends(get_current_user)):
@@ -73,6 +75,7 @@ async def upload_document(kind: str = Form(...),
     stored_name = f"{kind}-{uuid.uuid4().hex[:12]}{ext}"
     (user_dir / stored_name).write_bytes(data)
     doc = UserDocument(user_id=current.id, kind=kind,
+                       label=(label or "").strip()[:200] or None,
                        filename=file.filename or stored_name,
                        stored_name=stored_name, size_bytes=len(data))
     db.add(doc)
