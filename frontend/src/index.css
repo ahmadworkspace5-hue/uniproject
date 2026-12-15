@@ -120,6 +120,13 @@ h1, h2, h3, h4 {
   animation: skeleton-shimmer 1.4s ease-in-out infinite;
 }
 
+/* Cards rise in one after another (delay set inline per card) */
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.card-in { animation: card-in 0.45s ease-out both; }
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

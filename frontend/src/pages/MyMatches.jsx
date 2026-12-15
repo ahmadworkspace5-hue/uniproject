@@ -43,7 +43,33 @@ const ELIGIBILITY = {
   unknown: { label: "Eligibility unknown", cls: "bg-ink-100 text-ink-600 ring-ink-200" },
 };
 
-function MatchCard({ item, onRemove }) {
+function ScoreRing({ score }) {
+  const value = Math.max(0, Math.min(100, Math.round(score)));
+  const r = 16;
+  const circumference = 2 * Math.PI * r;
+  const color = value >= 75 ? "#059669" : value >= 50 ? "#d97706" : "#dc2626";
+  return (
+    <span
+      className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center"
+      title={`How well this matches your confirmed profile: ${value}%`}
+      role="img"
+      aria-label={`${value}% match`}
+    >
+      <svg className="h-11 w-11 -rotate-90" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r={r} fill="none" stroke="#e2e8f0" strokeWidth="4" />
+        <circle
+          cx="20" cy="20" r={r} fill="none" stroke={color} strokeWidth="4"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - value / 100)}
+        />
+      </svg>
+      <span className="absolute text-[11px] font-extrabold text-ink-900">{value}%</span>
+    </span>
+  );
+}
+
+function MatchCard({ item, onRemove, index = 0 }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -86,7 +112,10 @@ function MatchCard({ item, onRemove }) {
   };
 
   return (
-    <article className="card card-hover flex flex-col p-5">
+    <article
+      className="card card-hover card-in flex flex-col p-5"
+      style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}
+    >
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-base font-bold leading-snug text-ink-900">
           {item.id ? (
@@ -98,12 +127,7 @@ function MatchCard({ item, onRemove }) {
           )}
         </h3>
         {match.score !== undefined && match.score !== null && (
-          <span
-            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold ring-1 ${scoreStyle(match.score)}`}
-            title="How well this matches your confirmed profile"
-          >
-            {Math.round(match.score)}% match
-          </span>
+          <ScoreRing score={match.score} />
         )}
       </div>
 
@@ -272,7 +296,7 @@ function GroupSection({ title, subtitle, items, emptyTitle, emptyHint, accent, o
       ) : (
         <div className="space-y-4">
           {items.map((item, i) => (
-            <MatchCard key={item.id ?? i} item={item} onRemove={onRemove} />
+            <MatchCard key={item.id ?? i} item={item} onRemove={onRemove} index={i} />
           ))}
         </div>
       )}
@@ -593,9 +617,16 @@ export default function MyMatches() {
         )}
       </div>
 
-      <div className="card mt-6 p-5">
+      <div className="card sticky top-[72px] z-10 mt-6 bg-white/95 p-5 shadow-pop backdrop-blur-md">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-bold text-ink-900">Filter your matches</p>
+          <p className="text-sm font-bold text-ink-900">
+            Filter your matches
+            <span className="ml-2 font-semibold text-ink-500">
+              {best.length + partial.length} shown
+              {best.length > 0 ? ` · ${best.length} best` : ""}
+              {partial.length > 0 ? ` · ${partial.length} partial` : ""}
+            </span>
+          </p>
           {filtersActive && (
             <button type="button" onClick={clearFilters} className="text-sm font-semibold text-primary-700 hover:underline">
               Clear all filters

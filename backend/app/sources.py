@@ -39,10 +39,10 @@ SOURCES = [
      "note": "Entity search returns label/description only."},
     {"key": "nsf", "name": "NSF Awards", "status": "verified",
      "category": "funding", "url": "https://api.nsf.gov/services/v1/awards.json",
-     "note": "fundsObligatedAmt is a string; returns extra unrequested fields."},
+     "note": "Already-funded past awards, labelled as such; useful for finding active labs/supervisors."},
     {"key": "nih", "name": "NIH RePORTER", "status": "verified",
      "category": "funding", "url": "https://api.reporter.nih.gov/v2/projects/search",
-     "note": "POST only. Server-side fiscal-year filter was not honoured in verification; re-filter client-side."},
+     "note": "Already-funded past awards, labelled as such. POST only."},
     {"key": "grants_gov", "name": "Grants.gov", "status": "verified",
      "category": "funding", "url": "https://api.grants.gov/v1/api/search2",
      "note": "POST only, never GET (GET returns 403). oppStatuses must be a pipe-delimited "
@@ -56,9 +56,10 @@ SOURCES = [
     {"key": "erasmus", "name": "Erasmus+", "status": "partial",
      "category": "funding", "url": "https://erasmus-plus.ec.europa.eu/opportunities",
      "note": "No live feed — visit the source site. Calls live on the EU Funding & Tenders portal."},
-    {"key": "eu_funding", "name": "EU Funding & Tenders", "status": "partial",
-     "category": "funding", "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-search",
-     "note": "No live feed — visit the source site. Angular SPA shell; no public JSON feed found."},
+    {"key": "eu_funding", "name": "EU Funding & Tenders", "status": "verified",
+     "category": "funding", "url": "https://api.tech.ec.europa.eu/search-api/prod/rest/search",
+     "note": "Public SEDIA search API (fixed public apiKey, no account). "
+             "Open/forthcoming calls only; results de-duplicated across EU languages."},
 ]
 
 PARTIAL_LINK_OUTS = [
@@ -71,9 +72,6 @@ PARTIAL_LINK_OUTS = [
     {"key": "erasmus", "name": "Erasmus+", "types": ["scholarship", "funding", "fellowship"],
      "url": "https://erasmus-plus.ec.europa.eu/opportunities",
      "title": "Erasmus+ Opportunities — EU education, training and youth funding"},
-    {"key": "eu_funding", "name": "EU Funding & Tenders", "types": ["funding", "fellowship"],
-     "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-search",
-     "title": "EU Funding & Tenders Portal — calls and topics"},
 ]
 
 LINK_OUT_NOTE = "No live feed — visit the source site"

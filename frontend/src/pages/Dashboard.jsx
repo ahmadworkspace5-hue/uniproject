@@ -258,10 +258,10 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Opportunities listed" value={opps.length} hint="Latest from the backend" accent />
-        <StatCard label="Open opportunities" value={openOpps} hint="Deadline not yet passed" />
-        <StatCard label="Verified sources" value={`${verified} / ${sources.length}`} hint="Live feeds checked" />
-        <StatCard label="Your deadlines" value={deadlines.length} hint="Tracked in Deadline Calendar" />
+        <StatCard icon="◎" label="Opportunities listed" value={opps.length} hint="Latest from the backend" accent />
+        <StatCard icon="✓" label="Open opportunities" value={openOpps} hint="Deadline not yet passed" />
+        <StatCard icon="⬢" label="Verified sources" value={`${verified} / ${sources.length}`} hint="Live feeds checked" />
+        <StatCard icon="◷" label="Your deadlines" value={deadlines.length} hint="Tracked in Deadline Calendar" />
       </div>
 
       <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">

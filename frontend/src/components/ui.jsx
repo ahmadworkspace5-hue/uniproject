@@ -70,9 +70,17 @@ export function BackendDown({ error }) {
   );
 }
 
-export function StatCard({ label, value, hint, accent = false }) {
+export function StatCard({ label, value, hint, accent = false, icon = null }) {
   return (
     <div className="card card-hover relative overflow-hidden p-5">
+      {icon && (
+        <span
+          className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-xl bg-primary-50 text-base text-primary-600 ring-1 ring-primary-100"
+          aria-hidden="true"
+        >
+          {icon}
+        </span>
+      )}
       <span
         className={`absolute inset-x-0 top-0 h-1 ${accent ? "bg-gradient-to-r from-primary-600 via-violet-500 to-accent-500" : "bg-gradient-to-r from-primary-600 to-violet-500"}`}
         aria-hidden="true"

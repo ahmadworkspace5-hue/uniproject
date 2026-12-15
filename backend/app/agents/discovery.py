@@ -15,11 +15,19 @@ runs several keyword sets and aggregates + dedupes the results, capped
 at ``limit`` — so one discovery call returns a much fuller list than a
 single keyword. The single-keyword path is unchanged.
 """
+import copy
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 from app.agents.base import BaseAgent
-from app.clients import search_grants_gov, search_nih, search_nsf
+from app.clients import (
+    search_eu_funding,
+    search_grants_gov,
+    search_nih,
+    search_nsf,
+)
 from app.dedupe import is_duplicate_opportunity
 from app.sources import LINK_OUT_NOTE, PARTIAL_LINK_OUTS
 
@@ -36,6 +44,32 @@ DEFAULT_BROAD_KEYWORD_SETS = [
 ]
 
 DEFAULT_LIMIT = 25
+
+# Live sources change slowly; caching each (source, keyword, limit) for
+# six hours makes repeat searches near-instant and keeps us polite to
+# the public APIs. Only real network calls are cached — an injected
+# client (tests) always bypasses the cache.
+_CACHE_TTL_SECONDS = 6 * 60 * 60
+_cache: dict = {}
+_cache_lock = threading.Lock()
+
+
+def _cached_fetch(fn, keyword, limit, client):
+    if client is not None:
+        return fn(keyword, limit, client=client)
+    key = (fn.__name__, keyword.strip().lower(), limit)
+    now = time.monotonic()
+    with _cache_lock:
+        hit = _cache.get(key)
+        if hit and now - hit[0] < _CACHE_TTL_SECONDS:
+            items, status = copy.deepcopy(hit[1]), dict(hit[2])
+            status["reason"] = ((status.get("reason") or "") + " (cached)").strip()
+            return items, status
+    items, status = fn(keyword, limit, client=None)
+    if status.get("status") == "ok":
+        with _cache_lock:
+            _cache[key] = (now, copy.deepcopy(items), dict(status))
+    return items, status
 
 
 class DiscoveryAgent(BaseAgent):
@@ -70,12 +104,13 @@ class DiscoveryAgent(BaseAgent):
         # slow, which looked like a hung page. Results are collected in
         # the original order so dedupe and ranking stay deterministic.
         jobs = [(kw, fn) for kw in keyword_list
-                for fn in (search_nsf, search_nih, search_grants_gov)]
+                for fn in (search_grants_gov, search_eu_funding,
+                           search_nsf, search_nih)]
 
         def _fetch(job):
             kw, fn = job
             try:
-                return fn(kw, per_keyword_limit, client=client)
+                return _cached_fetch(fn, kw, per_keyword_limit, client)
             except Exception as exc:  # noqa: BLE001
                 return [], {"source": fn.__name__, "status": "error",
                             "reason": str(exc), "count": 0}

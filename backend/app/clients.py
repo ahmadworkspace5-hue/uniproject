@@ -14,10 +14,14 @@ All functions accept an optional httpx.Client (used by tests with a
 MockTransport so tests never hit live APIs). When None, a short-lived
 client with a polite User-Agent is created.
 """
+import html
+import json
 import logging
 import os
+import re
 import time
-from datetime import date
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timezone
 
 import httpx
 
@@ -484,7 +488,168 @@ def search_grants_gov(keyword: str, limit: int = 10, client: httpx.Client | None
                                  "open_date": _iso_date(o.get("openDate"))},
                 "raw_payload": o,
             })
+        _enrich_grants_gov(items, client)
         return items, _status("grants_gov", True, count=len(items))
+    finally:
+        if own:
+            client.close()
+
+
+def _strip_html(text) -> str | None:
+    if not text:
+        return None
+    cleaned = re.sub(r"<[^>]+>", " ", str(text))
+    cleaned = html.unescape(cleaned)
+    cleaned = " ".join(cleaned.split())
+    return cleaned or None
+
+
+def _enrich_grants_gov(items: list[dict], client: httpx.Client) -> None:
+    """Fill amount/description/eligibility from fetchOpportunity.
+
+    The search list is thin (no amount, no description); the detail call
+    is the difference between a title and a usable listing. Best-effort:
+    any failure leaves the search row untouched. Contact fields from the
+    detail record are deliberately never stored.
+    """
+    def fetch(item):
+        try:
+            resp = _safe_post(
+                client, "https://api.grants.gov/v1/api/fetchOpportunity",
+                json={"opportunityId": int(item["external_id"])})
+            if resp is None or resp.status_code != 200:
+                return
+            data = resp.json().get("data") or {}
+            syn = data.get("synopsis") or data.get("forecast") or {}
+            if not syn:
+                return
+            desc = _strip_html(syn.get("synopsisDesc") or syn.get("forecastDesc"))
+            if desc:
+                item["description"] = desc[:2000]
+            ceiling = syn.get("awardCeiling")
+            if ceiling:
+                item["amount"] = str(ceiling)
+            if not item.get("deadline"):
+                item["deadline"] = _iso_date(
+                    syn.get("responseDate") or syn.get("estimatedSynopsisCloseDate"))
+            req = item.setdefault("requirements", {})
+            eligibility = _strip_html(syn.get("applicantEligibilityDesc"))
+            if eligibility:
+                req["eligibility_text"] = eligibility[:1000]
+            if syn.get("awardFloor"):
+                req["award_floor"] = str(syn["awardFloor"])
+            if syn.get("estimatedFunding"):
+                req["estimated_total_funding"] = str(syn["estimatedFunding"])
+            if syn.get("numberOfAwards"):
+                req["expected_awards"] = syn["numberOfAwards"]
+        except Exception:  # noqa: BLE001 - enrichment must never break search
+            return
+
+    if items:
+        with ThreadPoolExecutor(max_workers=min(5, len(items))) as pool:
+            list(pool.map(fetch, items))
+
+
+def _eu_first(value):
+    if isinstance(value, list):
+        return value[0] if value else None
+    return value or None
+
+
+def _eu_deadline(value) -> str | None:
+    """SEDIA deadlines arrive as ISO strings or epoch milliseconds."""
+    raw = _eu_first(value)
+    if raw is None:
+        return None
+    if isinstance(raw, (int, float)) or str(raw).isdigit():
+        try:
+            return datetime.fromtimestamp(
+                int(raw) / 1000, tz=timezone.utc).date().isoformat()
+        except (ValueError, OverflowError, OSError):
+            return None
+    return _iso_date(str(raw)[:10])
+
+
+def search_eu_funding(keyword: str, limit: int = 10,
+                      client: httpx.Client | None = None):
+    """EU Funding & Tenders (SEDIA) open/forthcoming calls.
+
+    The portal's public search API needs no account; the fixed public
+    apiKey the portal frontend itself uses is "SEDIA". The filter query
+    must travel as a multipart JSON part or the API ignores it. Every
+    call is indexed once per EU language, so results are de-duplicated
+    by call identifier, preferring the English row.
+    """
+    own = client is None
+    client = client or make_client()
+    try:
+        query = {"bool": {"must": [
+            {"terms": {"type": ["1", "2", "8"]}},
+            # 31094501 open, 31094502 forthcoming; closed is excluded.
+            {"terms": {"status": ["31094501", "31094502"]}},
+        ]}}
+        resp = None
+        try:
+            resp = client.post(
+                "https://api.tech.ec.europa.eu/search-api/prod/rest/search",
+                params={"apiKey": "SEDIA", "text": keyword or "***",
+                        "pageSize": str(max(limit * 25, 50)), "pageNumber": "1"},
+                files={"query": ("blob", json.dumps(query), "application/json")},
+            )
+        except httpx.HTTPError:
+            resp = None
+        if resp is None:
+            return [], _status("eu_funding", False, "request failed")
+        if resp.status_code != 200:
+            return [], _status("eu_funding", False, f"HTTP {resp.status_code}")
+        rows = resp.json().get("results", [])
+        # English rows first so de-duplication keeps the readable copy.
+        def is_english(row):
+            meta = row.get("metadata") or {}
+            lang = str(_eu_first(meta.get("language")) or "").lower()
+            return 0 if lang.startswith("en") else 1
+        rows.sort(key=is_english)
+        items, seen = [], set()
+        for row in rows:
+            if len(items) >= limit:
+                break
+            meta = row.get("metadata") or {}
+            call_id = (_eu_first(meta.get("callIdentifier"))
+                       or _eu_first(meta.get("identifier"))
+                       or _eu_first(row.get("reference")))
+            if call_id and call_id in seen:
+                continue
+            if call_id:
+                seen.add(call_id)
+            title = _eu_first(meta.get("title"))
+            if not title:
+                continue
+            items.append({
+                "source": "eu_funding",
+                "external_id": str(call_id or title),
+                "title": title,
+                "type": "funding",
+                "description": _strip_html(
+                    _eu_first(meta.get("description") or meta.get("objective"))),
+                "funder": "European Commission",
+                "country": "European Union",
+                "amount": (str(_eu_first(meta.get("budgetOverviewEuFundingForCallEur")))
+                           if _eu_first(meta.get("budgetOverviewEuFundingForCallEur"))
+                           else None),
+                "deadline": _eu_deadline(
+                    meta.get("deadlineDate") or meta.get("closingDate")),
+                "source_url": (row.get("url") or _eu_first(meta.get("url"))
+                               or "https://ec.europa.eu/info/funding-tenders/opportunities/portal/"),
+                "verified_at": TODAY, "is_link_out": False,
+                "note": None,
+                "requirements": {
+                    "kind": "open",
+                    "programme": _eu_first(meta.get("frameworkProgramme")),
+                    "call_identifier": call_id,
+                },
+                "raw_payload": {"reference": row.get("reference")},
+            })
+        return items, _status("eu_funding", True, count=len(items))
     finally:
         if own:
             client.close()
