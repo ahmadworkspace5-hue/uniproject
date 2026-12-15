@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 *.db
 .env
+# Document Vault: personal documents must never be committed
+uploads/

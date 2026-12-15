@@ -1,0 +1,26 @@
+# Secrets — never commit real environment files (.env.example stays tracked)
+.env
+.env.*
+!.env.example
+
+# Document Vault uploads: personal documents (CNIC, passport, degrees)
+# live only on the user's own computer and must never reach this public repo
+backend/uploads/
+uploads/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Node / frontend build
+node_modules/
+dist/
+
+# OS
+.DS_Store
