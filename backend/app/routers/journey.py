@@ -327,7 +327,7 @@ def journey_search(payload: SearchIn, db: Session = Depends(get_db),
     # deeper fetch, so scoring has a real pool to rank instead of the
     # first handful of hits from four searches.
     found, sources = run_discovery(keywords[:6], opp_type,
-                                   max(payload.limit * 2, 60), db)
+                                   max(payload.limit, 60), db)
     _store_opportunities(db, found)
 
     rejected_ids = {row.opportunity_id for row in db.query(OpportunityFeedback).filter(

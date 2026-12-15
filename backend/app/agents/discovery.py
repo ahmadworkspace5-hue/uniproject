@@ -97,7 +97,7 @@ class DiscoveryAgent(BaseAgent):
 
         # Split the total limit across keyword sets so one call stays
         # bounded; a single keyword keeps the old behaviour (limit per source).
-        per_keyword_limit = max(1, limit // len(keyword_list)) if len(keyword_list) > 1 else limit
+        per_keyword_limit = min(8, max(1, limit // len(keyword_list))) if len(keyword_list) > 1 else min(limit, 25)
 
         # Fetch every (keyword, source) pair in parallel: sequentially
         # 6 keyword sets x 3 sources could take minutes when a source is

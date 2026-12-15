@@ -1,29 +1,29 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import Layout from "./components/Layout";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
-import Profile from "./pages/Profile";
-import MyMatches from "./pages/MyMatches";
-import Workspace from "./pages/Workspace";
-import Opportunities from "./pages/Opportunities";
-import Matching from "./pages/Matching";
-import Publications from "./pages/Publications";
-import Institutions from "./pages/Institutions";
-import Supervisors from "./pages/Supervisors";
-import Collaboration from "./pages/Collaboration";
-import Eligibility from "./pages/Eligibility";
-import Proposal from "./pages/Proposal";
-import Analyzer from "./pages/Analyzer";
-import Budget from "./pages/Budget";
-import Novelty from "./pages/Novelty";
-import Outreach from "./pages/Outreach";
-import Deadlines from "./pages/Deadlines";
-import Applications from "./pages/Applications";
-import Orchestrator from "./pages/Orchestrator";
-import OpportunityDetail from "./pages/OpportunityDetail";
+const Profile = lazy(() => import("./pages/Profile"));
+const MyMatches = lazy(() => import("./pages/MyMatches"));
+const Workspace = lazy(() => import("./pages/Workspace"));
+const Opportunities = lazy(() => import("./pages/Opportunities"));
+const Matching = lazy(() => import("./pages/Matching"));
+const Publications = lazy(() => import("./pages/Publications"));
+const Institutions = lazy(() => import("./pages/Institutions"));
+const Supervisors = lazy(() => import("./pages/Supervisors"));
+const Collaboration = lazy(() => import("./pages/Collaboration"));
+const Eligibility = lazy(() => import("./pages/Eligibility"));
+const Proposal = lazy(() => import("./pages/Proposal"));
+const Analyzer = lazy(() => import("./pages/Analyzer"));
+const Budget = lazy(() => import("./pages/Budget"));
+const Novelty = lazy(() => import("./pages/Novelty"));
+const Outreach = lazy(() => import("./pages/Outreach"));
+const Deadlines = lazy(() => import("./pages/Deadlines"));
+const Applications = lazy(() => import("./pages/Applications"));
+const Orchestrator = lazy(() => import("./pages/Orchestrator"));
+const OpportunityDetail = lazy(() => import("./pages/OpportunityDetail"));
 import { Loading } from "./components/ui";
 
 function RequireAuth({ children }) {
@@ -60,6 +60,7 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <UnauthorizedRedirect />
+        <Suspense fallback={<Loading label="Loading page..." />}>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
@@ -90,6 +91,7 @@ export default function App() {
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   );

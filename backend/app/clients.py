@@ -545,9 +545,10 @@ def _enrich_grants_gov(items: list[dict], client: httpx.Client) -> None:
         except Exception:  # noqa: BLE001 - enrichment must never break search
             return
 
-    if items:
-        with ThreadPoolExecutor(max_workers=min(5, len(items))) as pool:
-            list(pool.map(fetch, items))
+    top = items[:8]
+    if top:
+        with ThreadPoolExecutor(max_workers=min(5, len(top))) as pool:
+            list(pool.map(fetch, top))
 
 
 def _eu_first(value):
@@ -593,7 +594,7 @@ def search_eu_funding(keyword: str, limit: int = 10,
             resp = client.post(
                 "https://api.tech.ec.europa.eu/search-api/prod/rest/search",
                 params={"apiKey": "SEDIA", "text": keyword or "***",
-                        "pageSize": str(max(limit * 25, 50)), "pageNumber": "1"},
+                        "pageSize": str(min(max(limit * 15, 50), 150)), "pageNumber": "1"},
                 files={"query": ("blob", json.dumps(query), "application/json")},
             )
         except httpx.HTTPError:

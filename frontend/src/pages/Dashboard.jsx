@@ -168,26 +168,24 @@ export default function Dashboard() {
   const { byOppId, refresh: refreshApps } = useMyApplications();
   const { user } = useAuth();
 
-  const load = useCallback(async () => {
+  const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    try {
-      const [oppRes, srcRes] = await Promise.all([
-        opportunitiesApi.list({ limit: 6 }),
-        sourcesApi.list(),
-      ]);
-      setOpps(asList(oppRes, "opportunities").slice(0, 6));
-      setSources(asList(srcRes, "sources"));
-    } catch (err) {
-      setError(err);
-    } finally {
-      setLoading(false);
-    }
-    try {
-      setDeadlines(asList(await deadlinesApi.list(), "deadlines"));
-    } catch (err) {
-      setDeadlineError(err);
-    }
+    // Each section fills in as soon as its own call returns, so one
+    // slow endpoint can never hold the whole dashboard hostage.
+    opportunitiesApi
+      .list({ limit: 6 })
+      .then((res) => setOpps(asList(res, "opportunities").slice(0, 6)))
+      .catch((err) => setError(err))
+      .finally(() => setLoading(false));
+    sourcesApi
+      .list()
+      .then((res) => setSources(asList(res, "sources")))
+      .catch(() => {});
+    deadlinesApi
+      .list()
+      .then((res) => setDeadlines(asList(res, "deadlines")))
+      .catch((err) => setDeadlineError(err));
   }, []);
 
   useEffect(() => {
