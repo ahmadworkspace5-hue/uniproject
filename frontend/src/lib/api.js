@@ -265,6 +265,23 @@ export const journeyApi = {
 // ---------------------------------------------------------------------------
 // Publications, institutions, supervisors
 // ---------------------------------------------------------------------------
+export const documentsApi = {
+  kinds: () => api("/api/documents/kinds"),
+  list: () => api("/api/documents", { auth: true }),
+  upload: (kind, file) => {
+    const form = new FormData();
+    form.append("kind", kind);
+    form.append("file", file);
+    return api("/api/documents", { method: "POST", body: form, auth: true, isForm: true });
+  },
+  remove: (id) => api(`/api/documents/${encodeURIComponent(id)}`, { method: "DELETE", auth: true }),
+  discoverRequirements: (applicationId) =>
+    api(`/api/journey/applications/${encodeURIComponent(applicationId)}/requirements/discover`, {
+      method: "POST",
+      auth: true,
+    }),
+};
+
 export const publicationsApi = {
   search: ({ q, source }) =>
     api(`/api/publications/search${qs({ q, source })}`, { auth: true }),

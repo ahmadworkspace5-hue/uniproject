@@ -50,6 +50,7 @@ const NAV_GROUPS = [
       { to: "/profile", label: "My Profile", icon: "user" },
       { to: "/my-matches", label: "My Matches", icon: "target" },
       { to: "/applications", label: "My Applications", icon: "folder" },
+      { to: "/documents", label: "Document Vault", icon: "doc" },
       { to: "/deadlines", label: "Deadline Calendar", icon: "calendar" },
     ],
   },

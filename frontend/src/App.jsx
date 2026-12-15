@@ -24,6 +24,7 @@ const Deadlines = lazy(() => import("./pages/Deadlines"));
 const Applications = lazy(() => import("./pages/Applications"));
 const Orchestrator = lazy(() => import("./pages/Orchestrator"));
 const OpportunityDetail = lazy(() => import("./pages/OpportunityDetail"));
+const Documents = lazy(() => import("./pages/Documents"));
 import { Loading } from "./components/ui";
 
 function RequireAuth({ children }) {
@@ -87,6 +88,7 @@ export default function App() {
             <Route path="/outreach" element={<Outreach />} />
             <Route path="/deadlines" element={<Deadlines />} />
             <Route path="/applications" element={<Applications />} />
+            <Route path="/documents" element={<RequireAuth><Documents /></RequireAuth>} />
             <Route path="/orchestrator" element={<Orchestrator />} />
             <Route path="*" element={<NotFound />} />
           </Route>

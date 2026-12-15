@@ -81,6 +81,8 @@ class ChecklistItemIn(BaseModel):
     label: str
     status: str = "pending"
     note: str | None = None
+    kind: str | None = None
+    source: str | None = None
 
 
 class ChecklistIn(BaseModel):

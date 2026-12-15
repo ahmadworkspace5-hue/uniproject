@@ -11,7 +11,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from app.database import Base, SessionLocal, engine
 from app.migrations import ensure_columns
-from app.routers import auth, discover, institutions, journey, management, matching, orchestrate, profile, proposal, publications, sources
+from app.routers import auth, discover, documents, institutions, journey, management, matching, orchestrate, profile, proposal, publications, sources
 from app.scheduler import start_scheduler, stop_scheduler
 from app.seed import seed_all
 
@@ -58,6 +58,7 @@ app.include_router(proposal.router)
 app.include_router(management.router)
 app.include_router(orchestrate.router)
 app.include_router(journey.router)
+app.include_router(documents.router)
 
 
 @app.get("/")

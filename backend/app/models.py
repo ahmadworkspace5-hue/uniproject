@@ -241,3 +241,16 @@ class OpportunityFeedback(Base):
     __table_args__ = (UniqueConstraint(
         "user_id", "opportunity_id", "action",
         name="uq_feedback_user_opp_action"),)
+
+
+class UserDocument(Base):
+    """One file in the student's Document Vault (stored on this machine)."""
+    __tablename__ = "user_documents"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    kind = Column(String(60), nullable=False)  # cnic|transcript|degree|...
+    filename = Column(String(300), nullable=False)
+    stored_name = Column(String(300), nullable=False)
+    size_bytes = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

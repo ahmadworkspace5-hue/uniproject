@@ -6,6 +6,7 @@ import {
   formatAmount,
   formatDate,
   isBackendUnreachable,
+  documentsApi,
   journeyApi,
   labelizeField,
 } from "../lib/api";
@@ -205,6 +206,8 @@ export default function Workspace() {
         label: item.label || labelizeField(item.key),
         status: item.status || "pending",
         note: item.note || "",
+        kind: item.kind || null,
+        source: item.source || null,
       }))
     );
     setCheckins(asList(payload?.checkins, "checkins"));
@@ -304,6 +307,39 @@ export default function Workspace() {
       say(err.message || "Could not save the checklist.", true);
     } finally {
       setChecklistBusy(false);
+    }
+  };
+
+  const [discoverBusy, setDiscoverBusy] = useState(false);
+  const discoverRequirements = async () => {
+    setDiscoverBusy(true);
+    say("");
+    try {
+      const res = await documentsApi.discoverRequirements(id);
+      if (res?.checklist) {
+        setChecklist(
+          res.checklist.map((item) => ({
+            key: item.key,
+            label: item.label || labelizeField(item.key),
+            status: item.status || "pending",
+            note: item.note || "",
+            kind: item.kind || null,
+            source: item.source || null,
+          }))
+        );
+      }
+      const missingCount = (res?.missing || []).length;
+      const where =
+        res?.source === "official_page"
+          ? "Official website se parh kar checklist bana di hai."
+          : "Official page se list nahi mil saki, standard checklist bana di hai — final list portal par confirm kar lena.";
+      say(
+        `${where} ${missingCount > 0 ? `${missingCount} document(s) abhi tayyar karne hain — neeche tick karte jao.` : "Saare documents vault mein tayyar hain."}`
+      );
+    } catch (err) {
+      say(err.message || "Required documents nahi mil sake.", true);
+    } finally {
+      setDiscoverBusy(false);
     }
   };
 
@@ -658,9 +694,14 @@ export default function Workspace() {
           title="Document & steps checklist"
           subtitle={`Preparation is ${Math.round(localProgress)}% complete based on this checklist.`}
           action={
-            <button type="button" onClick={saveChecklist} disabled={checklistBusy} className={btnPrimary}>
-              {checklistBusy ? "Saving..." : "Save checklist"}
-            </button>
+            <span className="flex flex-wrap gap-2">
+              <button type="button" onClick={discoverRequirements} disabled={discoverBusy} className={btnSecondary}>
+                {discoverBusy ? "Official website parh raha hai..." : "Required documents dhundo"}
+              </button>
+              <button type="button" onClick={saveChecklist} disabled={checklistBusy} className={btnPrimary}>
+                {checklistBusy ? "Saving..." : "Save checklist"}
+              </button>
+            </span>
           }
         >
           <div className="mb-4 overflow-hidden rounded-full bg-ink-100 ring-1 ring-ink-200/70" role="progressbar" aria-valuenow={localProgress} aria-valuemin={0} aria-valuemax={100} aria-label={`Checklist ${localProgress}% complete`}>
@@ -679,6 +720,16 @@ export default function Workspace() {
                     <p className={`text-sm font-semibold ${item.status === "done" ? "text-emerald-800 line-through decoration-emerald-300" : "text-ink-800"}`}>
                       {item.status === "done" ? "✓ " : ""}
                       {item.label}
+                      {item.source === "official_page" && (
+                        <span className="ml-2 rounded-full bg-primary-50 px-2 py-0.5 text-[11px] font-bold text-primary-700 ring-1 ring-primary-200">
+                          official page se
+                        </span>
+                      )}
+                      {item.source === "standard" && (
+                        <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 ring-1 ring-amber-200">
+                          standard list
+                        </span>
+                      )}
                     </p>
                     <select
                       value={item.status}
