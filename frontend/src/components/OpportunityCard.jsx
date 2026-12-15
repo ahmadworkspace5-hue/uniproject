@@ -48,6 +48,26 @@ function daysUntil(deadline) {
   return Math.ceil((d.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
 }
 
+/** NSF/NIH rows are already-funded past awards, not open applications. */
+export function isPastAward(opp) {
+  if (!opp) return false;
+  if (opp.match?.past_award) return true;
+  if (opp.requirements?.kind === "past_award") return true;
+  return ["nsf", "nih"].includes(String(opp.source || "").toLowerCase());
+}
+
+export function PastAwardBadge({ opp }) {
+  if (!isPastAward(opp)) return null;
+  return (
+    <span
+      className="inline-flex rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800 ring-1 ring-violet-200"
+      title="Already funded — use it to find active labs and supervisors, not as an open application"
+    >
+      Past award — not open to apply
+    </span>
+  );
+}
+
 export function SourceBadge({ status }) {
   if (!status) return null;
   const style = STATUS_STYLE[String(status).toLowerCase()] || "bg-ink-100 text-ink-700 ring-ink-200";
@@ -194,6 +214,7 @@ export function OpportunityCard({ opp, existingApplication, onApplied }) {
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <PastAwardBadge opp={opp} />
         <SeededBadge opp={opp} />
         {deadlineChip && (
           <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${deadlineChip.cls}`}>
@@ -237,7 +258,13 @@ export function OpportunityCard({ opp, existingApplication, onApplied }) {
       </p>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-ink-100 pt-4">
-        <StartApplicationButton opp={opp} existingApplication={existingApplication} onApplied={onApplied} />
+        {isPastAward(opp) ? (
+          <Link to="/supervisors" className={btnPrimary}>
+            Find supervisors in this field
+          </Link>
+        ) : (
+          <StartApplicationButton opp={opp} existingApplication={existingApplication} onApplied={onApplied} />
+        )}
         {id && (
           <Link to={`/grants/${encodeURIComponent(id)}`} className={btnGhost}>
             View details

@@ -51,6 +51,38 @@ _DOCUMENT_KEYS = {
 }
 _SEVERITY_RANK = {"overdue": 0, "urgent": 1, "warning": 2, "info": 3}
 
+# Search-term synonyms: students write abbreviations, funders write the
+# long form (and vice versa). Expanding both ways makes the same profile
+# find far more real listings.
+_SYNONYMS = {
+    "ai": "artificial intelligence",
+    "artificial intelligence": "AI",
+    "ml": "machine learning",
+    "machine learning": "ML",
+    "dl": "deep learning",
+    "nlp": "natural language processing",
+    "natural language processing": "NLP",
+    "cv": "computer vision",
+    "computer vision": "CV",
+    "ds": "data science",
+    "iot": "internet of things",
+    "hci": "human computer interaction",
+    "bioinformatics": "computational biology",
+    "computational biology": "bioinformatics",
+    "renewable energy": "clean energy",
+    "clean energy": "renewable energy",
+    "climate change": "climate science",
+    "public health": "global health",
+    "cybersecurity": "information security",
+    "information security": "cybersecurity",
+    "robotics": "autonomous systems",
+    "quantum computing": "quantum information",
+}
+
+
+def _synonym_for(term: str) -> str | None:
+    return _SYNONYMS.get(" ".join(str(term).strip().lower().split()))
+
 
 def _filled(value) -> bool:
     if value is None:
@@ -78,21 +110,43 @@ def profile_completeness(profile: dict) -> dict:
 
 
 def generate_keywords(profile: dict) -> list[str]:
-    """Profile-specific search keywords, most specific first."""
+    """Profile-specific search keywords, most specific first.
+
+    Interests, field and skills come first, each followed by its synonym
+    expansion (AI <-> artificial intelligence) so abbreviation-style
+    profiles still match funder wording. Then come goal combinations
+    (degree + field, field + scholarship/fellowship, country + field)
+    which are how scholarship portals are actually indexed.
+    """
     profile = profile or {}
     candidates: list[str] = []
+
+    def add(term) -> None:
+        text = " ".join(str(term or "").strip().split())
+        if not text:
+            return
+        candidates.append(text)
+        synonym = _synonym_for(text)
+        if synonym:
+            candidates.append(synonym)
+
     for interest in profile.get("interests") or []:
-        candidates.append(str(interest))
-    if profile.get("field_of_study"):
-        candidates.append(str(profile["field_of_study"]))
-    for skill in profile.get("skills") or []:
-        candidates.append(str(skill))
-    target = profile.get("target_degree")
+        add(interest)
     field = profile.get("field_of_study")
+    if field:
+        add(field)
+    for skill in profile.get("skills") or []:
+        add(skill)
+    target = profile.get("target_degree")
     if target and field:
         candidates.append(f"{target} {field}")
     if profile.get("funding_type") and field:
         candidates.append(f"{profile['funding_type']} {field}")
+    if field:
+        candidates.append(f"{field} scholarship")
+        candidates.append(f"{field} fellowship")
+        for country in (profile.get("target_countries") or [])[:2]:
+            candidates.append(f"{field} scholarship {country}")
     for title in (profile.get("publication_titles") or [])[:2]:
         candidates.append(str(title))
 
@@ -103,7 +157,7 @@ def generate_keywords(profile: dict) -> list[str]:
         if cleaned and key not in seen:
             seen.add(key)
             out.append(cleaned)
-    return out[:10]
+    return out[:12]
 
 
 def understanding_summary(profile: dict) -> dict:
@@ -179,10 +233,14 @@ def _parse_date(value) -> date | None:
     if isinstance(value, date) and not isinstance(value, datetime):
         return value
     text = str(value).strip()[:10]
-    try:
-        return datetime.strptime(text, "%Y-%m-%d").date()
-    except ValueError:
-        return None
+    # ISO first; MM/DD/YYYY second for rows stored before Grants.gov
+    # deadlines were normalised at ingest.
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    return None
 
 
 def _eligibility_view(profile: dict, opp: dict) -> dict:
@@ -282,6 +340,18 @@ def score_opportunity(profile: dict, opp: dict, today: date | None = None) -> di
             bonus -= 15
             reasons.append(f"Deadline {deadline.isoformat()} has passed")
 
+    # NSF/NIH records are PAST awards: already funded, not open to apply.
+    # They are useful for finding active labs/supervisors, so they stay
+    # visible but can never be a Best Match.
+    requirements = opp.get("requirements") or {}
+    past_award = (requirements.get("kind") == "past_award"
+                  or str(opp.get("source") or "").lower() in ("nsf", "nih"))
+    expired = bool(deadline and deadline < today)
+    if past_award:
+        reasons.append(
+            "Past award record — already funded, so it is not open to "
+            "apply; use it to find active labs and supervisors in your field")
+
     eligibility = _eligibility_view(profile, opp)
     if eligibility["result"] == "eligible":
         bonus += 8
@@ -297,12 +367,16 @@ def score_opportunity(profile: dict, opp: dict, today: date | None = None) -> di
         score = min(score, 25)
     score = int(round(max(0.0, min(100.0, score))))
 
-    if eligibility["result"] == "not_eligible" or relevance < 10 or score < 28:
+    if (eligibility["result"] == "not_eligible" or expired
+            or relevance < 10 or score < 28):
         group = "not_for_profile"
     elif score >= 55:
         group = "best_match"
     else:
         group = "partial_match"
+    if past_award and group == "best_match":
+        group = "partial_match"
+        score = min(score, 54)
     if relevance < 10 and eligibility["result"] != "not_eligible":
         reasons.append("Very little overlap with your confirmed profile")
     # Official link-out portals (DAAD, EURAXESS, Erasmus+) publish no live
@@ -326,7 +400,7 @@ def score_opportunity(profile: dict, opp: dict, today: date | None = None) -> di
             reasons.insert(0, "Official portal matching your goal; it has no "
                               "live feed, so search it directly on the source site")
     return {"score": score, "reasons": reasons, "eligibility": eligibility,
-            "group": group}
+            "group": group, "past_award": past_award, "expired": expired}
 
 
 def default_checklist(profile: dict, opp: dict) -> list[dict]:

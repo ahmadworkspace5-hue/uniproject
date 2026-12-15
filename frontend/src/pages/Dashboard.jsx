@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { asList, formatDate, isBackendUnreachable, journeyApi, labelizeField, opportunitiesApi, sourcesApi, deadlinesApi } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useMyApplications } from "../lib/useApplications";
-import { BackendDown, EmptyState, ErrorState, Loading, SectionTitle, StatCard, btnPrimary, btnSecondary } from "../components/ui";
+import { BackendDown, EmptyState, ErrorState, SectionTitle, SkeletonCards, StatCard, btnPrimary, btnSecondary } from "../components/ui";
 import { OpportunityCard, SourceStatusCard } from "../components/OpportunityCard";
 import { CompletenessBar } from "./Profile";
 
@@ -166,6 +166,7 @@ export default function Dashboard() {
   const [error, setError] = useState(null);
   const [deadlineError, setDeadlineError] = useState(null);
   const { byOppId, refresh: refreshApps } = useMyApplications();
+  const { user } = useAuth();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -193,7 +194,14 @@ export default function Dashboard() {
     load();
   }, [load]);
 
-  if (loading) return <Loading label="Loading dashboard..." />;
+  if (loading) {
+    return (
+      <div>
+        <SectionTitle eyebrow="Overview" title="Overview Dashboard" subtitle="Loading your journey, deadlines and verified opportunities..." />
+        <SkeletonCards count={3} />
+      </div>
+    );
+  }
   if (error && isBackendUnreachable(error)) return <BackendDown error={error} />;
   if (error) return <ErrorState error={error} onRetry={load} />;
 
@@ -208,9 +216,28 @@ export default function Dashboard() {
     <div>
       <SectionTitle
         eyebrow="Overview"
-        title="Overview Dashboard"
+        title={user ? `Welcome back, ${String(user.name || user.email).split(" ")[0]}` : "Overview Dashboard"}
         subtitle="Verified funding opportunities, your deadlines, and the live status of every data source."
       />
+
+      <div className="mb-6 flex flex-wrap gap-2">
+        {[
+          { to: "/profile", label: "My Profile" },
+          { to: "/my-matches", label: "My Matches" },
+          { to: "/opportunities", label: "Funding Explorer" },
+          { to: "/scholarships", label: "Scholarships" },
+          { to: "/deadlines", label: "Deadlines" },
+          { to: "/orchestrator", label: "Research Orchestrator" },
+        ].map((a) => (
+          <Link
+            key={a.to}
+            to={a.to}
+            className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-ink-700 shadow-sm ring-1 ring-ink-200 transition hover:-translate-y-0.5 hover:text-primary-700 hover:ring-primary-300"
+          >
+            {a.label} →
+          </Link>
+        ))}
+      </div>
 
       <JourneyPanel />
 

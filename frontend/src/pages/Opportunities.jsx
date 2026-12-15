@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { asList, isBackendUnreachable, opportunitiesApi, sourcesApi } from "../lib/api";
 import { useMyApplications } from "../lib/useApplications";
-import { BackendDown, EmptyState, ErrorState, Loading, SectionTitle, btnPrimary, btnSecondary, inputCls, labelCls } from "../components/ui";
+import { BackendDown, EmptyState, ErrorState, SectionTitle, SkeletonCards, btnPrimary, btnSecondary, inputCls, labelCls } from "../components/ui";
 import { OpportunityCard, SourceStatusCard } from "../components/OpportunityCard";
 
 const TYPES = [
@@ -17,6 +17,9 @@ export default function Opportunities({ presetType = "", title, subtitle }) {
   const [q, setQ] = useState("");
   const [type, setType] = useState(presetType);
   const [country, setCountry] = useState("");
+  const [sort, setSort] = useState("deadline");
+  const [openOnly, setOpenOnly] = useState(true);
+  const [hidePastAwards, setHidePastAwards] = useState(true);
   const [opps, setOpps] = useState([]);
   const [sources, setSources] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +35,15 @@ export default function Opportunities({ presetType = "", title, subtitle }) {
     setError(null);
     try {
       const [oppRes, srcRes] = await Promise.all([
-        opportunitiesApi.list({ type: type || undefined, country: country || undefined, q: q || undefined, limit: 50 }),
+        opportunitiesApi.list({
+          type: type || undefined,
+          country: country || undefined,
+          q: q || undefined,
+          sort,
+          open_only: openOnly || undefined,
+          exclude_past_awards: hidePastAwards || undefined,
+          limit: 50,
+        }),
         sourcesApi.list(),
       ]);
       setOpps(asList(oppRes, "opportunities"));
@@ -42,7 +53,7 @@ export default function Opportunities({ presetType = "", title, subtitle }) {
     } finally {
       setLoading(false);
     }
-  }, [type, country, q]);
+  }, [type, country, q, sort, openOnly, hidePastAwards]);
 
   useEffect(() => {
     const t = setTimeout(load, 300);
@@ -66,7 +77,18 @@ export default function Opportunities({ presetType = "", title, subtitle }) {
     }
   };
 
-  if (loading) return <Loading label="Loading opportunities..." />;
+  if (loading && opps.length === 0) {
+    return (
+      <div>
+        <SectionTitle
+          eyebrow="Funding Explorer"
+          title={title || "Global Funding Explorer"}
+          subtitle="Loading verified opportunities..."
+        />
+        <SkeletonCards count={4} />
+      </div>
+    );
+  }
   if (error && isBackendUnreachable(error)) return <BackendDown error={error} />;
 
   return (
@@ -79,7 +101,7 @@ export default function Opportunities({ presetType = "", title, subtitle }) {
 
       <div className="card mb-5 p-5">
         <p className="mb-3 text-sm font-bold text-ink-900">Find funding</p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className={labelCls} htmlFor="q">Search</label>
             <input id="q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Keywords, e.g. artificial intelligence" className={inputCls} />
@@ -94,7 +116,29 @@ export default function Opportunities({ presetType = "", title, subtitle }) {
             <label className={labelCls} htmlFor="country">Country</label>
             <input id="country" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="e.g. United States" className={inputCls} />
           </div>
-          <div className="flex items-end gap-2">
+          <div>
+            <label className={labelCls} htmlFor="sort">Sort by</label>
+            <select id="sort" value={sort} onChange={(e) => setSort(e.target.value)} className={inputCls}>
+              <option value="deadline">Deadline soonest first</option>
+              <option value="newest">Newest verified first</option>
+              <option value="title">Title A-Z</option>
+              <option value="relevance">Default order</option>
+            </select>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink-700">
+            <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)}
+              className="h-4 w-4 rounded accent-primary-600" />
+            Still open only
+          </label>
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink-700">
+            <input type="checkbox" checked={hidePastAwards} onChange={(e) => setHidePastAwards(e.target.checked)}
+              className="h-4 w-4 rounded accent-primary-600" />
+            Hide past awards
+            <span className="font-normal text-ink-500">(already-funded NSF/NIH records)</span>
+          </label>
+          <div className="ml-auto flex gap-2">
             <button type="button" onClick={load} className={btnPrimary}>Search</button>
             <button type="button" onClick={discover} disabled={discovering} className={btnSecondary}>
               {discovering ? "Discovering..." : "Discover live"}

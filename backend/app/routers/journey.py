@@ -323,8 +323,11 @@ def journey_search(payload: SearchIn, db: Session = Depends(get_db),
     else:
         opp_type = next((t for t in ("fellowship", "postdoc", "job")
                          if t in funding), "funding")
-    found, sources = run_discovery(keywords[:4], opp_type,
-                                   max(payload.limit, 30), db)
+    # More keyword sets (interests + synonyms + goal combinations) and a
+    # deeper fetch, so scoring has a real pool to rank instead of the
+    # first handful of hits from four searches.
+    found, sources = run_discovery(keywords[:6], opp_type,
+                                   max(payload.limit * 2, 60), db)
     _store_opportunities(db, found)
 
     rejected_ids = {row.opportunity_id for row in db.query(OpportunityFeedback).filter(
@@ -340,7 +343,12 @@ def journey_search(payload: SearchIn, db: Session = Depends(get_db),
         match = score_opportunity(profile_dict, opp_dict)
         groups[match["group"]].append({**opp_dict, "match": match})
     for items in groups.values():
-        items.sort(key=lambda i: i["match"]["score"], reverse=True)
+        # Best score first; ties broken by the soonest real deadline so
+        # urgent, equally-good matches surface before open-ended ones.
+        items.sort(key=lambda i: (
+            -i["match"]["score"],
+            i.get("deadline") or "9999-12-31",
+        ))
     counts = {name: len(items) for name, items in groups.items()}
 
     # Cap the total at limit, best and partial matches first.

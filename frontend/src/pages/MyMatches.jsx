@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   daysUntilDeadline,
@@ -17,9 +17,11 @@ import {
   btnGhost,
   btnPrimary,
   btnSecondary,
+  inputCls,
+  labelCls,
 } from "../components/ui";
 import { CompletenessBar } from "./Profile";
-import { SeededBadge } from "../components/OpportunityCard";
+import { PastAwardBadge, SeededBadge, isPastAward } from "../components/OpportunityCard";
 
 /**
  * Personalized, grouped matches. Locked until the profile is complete
@@ -114,6 +116,7 @@ function MatchCard({ item, onRemove }) {
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ${eligibility.cls}`}>
           {eligibility.label}
         </span>
+        <PastAwardBadge opp={item} />
         <SeededBadge opp={item} />
         {item.is_link_out && (
           <span
@@ -211,9 +214,15 @@ function MatchCard({ item, onRemove }) {
       </p>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-ink-100 pt-4">
-        <button type="button" onClick={startApplication} disabled={busy !== ""} className={btnPrimary}>
-          {busy === "start" ? "Opening workspace..." : "Start Application"}
-        </button>
+        {isPastAward(item) ? (
+          <Link to="/supervisors" className={btnPrimary}>
+            Find supervisors in this field
+          </Link>
+        ) : (
+          <button type="button" onClick={startApplication} disabled={busy !== ""} className={btnPrimary}>
+            {busy === "start" ? "Opening workspace..." : "Start Application"}
+          </button>
+        )}
         {sourceUrl && (
           <a href={sourceUrl} target="_blank" rel="noreferrer" className={btnGhost}>
             Official source ↗
@@ -305,12 +314,20 @@ export default function MyMatches() {
   const [beyondIncluded, setBeyondIncluded] = useState(false);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState(null);
+  // Client-side filters over the returned groups: instant, no re-search.
+  const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("");
+  const [minScore, setMinScore] = useState(0);
+  const [deadlineFilter, setDeadlineFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("score");
+  const [openOnly, setOpenOnly] = useState(true);
 
   const runSearch = useCallback(async (includeBeyond) => {
     setSearching(true);
     setError(null);
     try {
-      const data = await journeyApi.search({ include_beyond_profile: includeBeyond });
+      const data = await journeyApi.search({ include_beyond_profile: includeBeyond, limit: 60 });
       setResult(data);
       setBeyondIncluded(Boolean(data.beyond_profile_included ?? includeBeyond));
       setPhase("ready");
@@ -444,9 +461,66 @@ export default function MyMatches() {
   }
 
   const groups = result?.groups || {};
-  const best = groups.best_match || [];
-  const partial = groups.partial_match || [];
-  const beyond = groups.not_for_profile || [];
+  const allItems = useMemo(
+    () => [...(groups.best_match || []), ...(groups.partial_match || []), ...(groups.not_for_profile || [])],
+    [result]
+  );
+  const typeOptions = useMemo(
+    () => [...new Set(allItems.map((i) => i.type).filter(Boolean))].sort(),
+    [allItems]
+  );
+  const sourceOptions = useMemo(
+    () => [...new Set(allItems.map((i) => i.source).filter(Boolean))].sort(),
+    [allItems]
+  );
+  const applyFilters = useCallback(
+    (items) => {
+      const q = query.trim().toLowerCase();
+      const filtered = (items || []).filter((item) => {
+        if (openOnly && (isPastAward(item) || item.match?.expired)) return false;
+        if (typeFilter && item.type !== typeFilter) return false;
+        if (sourceFilter && item.source !== sourceFilter) return false;
+        if ((item.match?.score ?? 0) < minScore) return false;
+        const days = daysUntilDeadline(item.deadline);
+        if (deadlineFilter === "open" && days !== null && days < 0) return false;
+        if (deadlineFilter === "30" && (days === null || days < 0 || days > 30)) return false;
+        if (deadlineFilter === "90" && (days === null || days < 0 || days > 90)) return false;
+        if (deadlineFilter === "none" && days !== null) return false;
+        if (q) {
+          const haystack = [item.title, item.description, item.funder, item.country, item.type]
+            .filter(Boolean).join(" ").toLowerCase();
+          if (!haystack.includes(q)) return false;
+        }
+        return true;
+      });
+      return filtered.sort((a, b) => {
+        if (sortBy === "deadline") {
+          const da = daysUntilDeadline(a.deadline);
+          const db = daysUntilDeadline(b.deadline);
+          if (da === null && db === null) return (b.match?.score ?? 0) - (a.match?.score ?? 0);
+          if (da === null) return 1;
+          if (db === null) return -1;
+          return da - db;
+        }
+        return (b.match?.score ?? 0) - (a.match?.score ?? 0);
+      });
+    },
+    [query, typeFilter, sourceFilter, minScore, deadlineFilter, sortBy, openOnly]
+  );
+  const best = applyFilters(groups.best_match);
+  const partial = applyFilters(groups.partial_match);
+  const beyond = applyFilters(groups.not_for_profile);
+  const filtersActive =
+    query || typeFilter || sourceFilter || minScore > 0 || deadlineFilter !== "all" || !openOnly;
+  const clearFilters = () => {
+    setQuery("");
+    setTypeFilter("");
+    setSourceFilter("");
+    setMinScore(0);
+    setDeadlineFilter("all");
+    setSortBy("score");
+    setOpenOnly(true);
+  };
   const beyondCount = result?.counts?.not_for_profile ?? beyond.length;
   const understanding = result?.understanding || status?.understanding;
   const keywords = result?.keywords || understanding?.keywords || [];
@@ -514,6 +588,73 @@ export default function MyMatches() {
             </p>
           </div>
         )}
+      </div>
+
+      <div className="card mt-6 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-bold text-ink-900">Filter your matches</p>
+          {filtersActive && (
+            <button type="button" onClick={clearFilters} className="text-sm font-semibold text-primary-700 hover:underline">
+              Clear all filters
+            </button>
+          )}
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className={labelCls} htmlFor="mm-q">Search in results</label>
+            <input id="mm-q" value={query} onChange={(e) => setQuery(e.target.value)}
+              placeholder="Title, funder, country..." className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="mm-type">Type</label>
+            <select id="mm-type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className={inputCls}>
+              <option value="">All types</option>
+              {typeOptions.map((tp) => (
+                <option key={tp} value={tp}>{String(tp).replace(/_/g, " ")}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="mm-source">Source</label>
+            <select id="mm-source" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className={inputCls}>
+              <option value="">All sources</option>
+              {sourceOptions.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="mm-deadline">Deadline</label>
+            <select id="mm-deadline" value={deadlineFilter} onChange={(e) => setDeadlineFilter(e.target.value)} className={inputCls}>
+              <option value="all">Any deadline</option>
+              <option value="open">Still open</option>
+              <option value="30">Closing in 30 days</option>
+              <option value="90">Closing in 90 days</option>
+              <option value="none">No deadline published</option>
+            </select>
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="mm-score">
+              Minimum match: <span className="text-primary-700">{minScore}%</span>
+            </label>
+            <input id="mm-score" type="range" min="0" max="90" step="5" value={minScore}
+              onChange={(e) => setMinScore(Number(e.target.value))}
+              className="w-full accent-primary-600" />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="mm-sort">Sort by</label>
+            <select id="mm-sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)} className={inputCls}>
+              <option value="score">Best match first</option>
+              <option value="deadline">Deadline soonest first</option>
+            </select>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2.5 self-end pb-2 text-sm font-semibold text-ink-700">
+            <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)}
+              className="h-4 w-4 rounded accent-primary-600" />
+            Open to apply only
+            <span className="font-normal text-ink-500">(hides past awards &amp; expired)</span>
+          </label>
+        </div>
       </div>
 
       <GroupSection

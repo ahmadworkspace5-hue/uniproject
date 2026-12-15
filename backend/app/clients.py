@@ -360,13 +360,34 @@ def search_publications(query: str, limit: int = 10, client: httpx.Client | None
 
 
 # ---------------------------------------------------------------- funding
+PAST_AWARD_NOTE = (
+    "Past award record — already funded, not an open application. "
+    "Use it to find active labs and supervisors in this field."
+)
+
+
+def _iso_date(value) -> str | None:
+    """Normalise a source date to ISO YYYY-MM-DD (Grants.gov sends
+    MM/DD/YYYY, which deadline parsing and sorting cannot compare)."""
+    if not value:
+        return None
+    text = str(value).strip()[:10]
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            from datetime import datetime
+            return datetime.strptime(text, fmt).date().isoformat()
+        except ValueError:
+            continue
+    return text or None
+
+
 def search_nsf(keyword: str, limit: int = 10, client: httpx.Client | None = None):
     own = client is None
     client = client or make_client()
     try:
         resp = _safe_get(client, "https://api.nsf.gov/services/v1/awards.json",
                          params={"keyword": keyword, "rpp": min(limit, 25), "offset": 0,
-                                 "printFields": "id,title,awardeeName,awardeeCity,date,awardeeStateCode,fundsObligatedAmt"})
+                                 "printFields": "id,title,abstractText,awardeeName,awardeeCity,date,expDate,awardeeStateCode,fundsObligatedAmt"})
         if resp is None:
             return [], _status("nsf", False, "request failed")
         if resp.status_code != 200:
@@ -384,7 +405,12 @@ def search_nsf(keyword: str, limit: int = 10, client: httpx.Client | None = None
                 "deadline": None,
                 "source_url": f"https://www.nsf.gov/awardsearch/showAward?AWD_ID={a.get('id')}",
                 "verified_at": TODAY, "is_link_out": False,
-                "requirements": {"awardee": a.get("awardeeName"), "city": a.get("awardeeCity")},
+                "note": PAST_AWARD_NOTE,
+                "requirements": {"kind": "past_award",
+                                 "awardee": a.get("awardeeName"),
+                                 "city": a.get("awardeeCity"),
+                                 "award_date": _iso_date(a.get("date")),
+                                 "end_date": _iso_date(a.get("expDate"))},
                 "raw_payload": a,
             })
         return items, _status("nsf", True, count=len(items))
@@ -416,7 +442,9 @@ def search_nih(keyword: str, limit: int = 10, client: httpx.Client | None = None
                 "deadline": None,
                 "source_url": f"https://reporter.nih.gov/project-details/{p.get('appl_id')}",
                 "verified_at": TODAY, "is_link_out": False,
-                "requirements": {"fiscal_year": p.get("fiscal_year"),
+                "note": PAST_AWARD_NOTE,
+                "requirements": {"kind": "past_award",
+                                 "fiscal_year": p.get("fiscal_year"),
                                  "organization": org.get("org_name")},
                 "raw_payload": p,
             })
@@ -447,11 +475,13 @@ def search_grants_gov(keyword: str, limit: int = 10, client: httpx.Client | None
                 "funder": o.get("agency"),
                 "country": "United States",
                 "amount": None,
-                "deadline": o.get("closeDate"),
+                "deadline": _iso_date(o.get("closeDate")),
                 "source_url": f"https://www.grants.gov/search-results-detail/{o.get('id')}",
                 "verified_at": TODAY, "is_link_out": False,
-                "requirements": {"opportunity_number": o.get("number"),
-                                 "status": o.get("oppStatus")},
+                "requirements": {"kind": "open",
+                                 "opportunity_number": o.get("number"),
+                                 "status": o.get("oppStatus"),
+                                 "open_date": _iso_date(o.get("openDate"))},
                 "raw_payload": o,
             })
         return items, _status("grants_gov", True, count=len(items))
