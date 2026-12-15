@@ -7,6 +7,25 @@ export function Loading({ label = "Loading..." }) {
   );
 }
 
+/** Shimmering placeholder cards while a page loads its data. */
+export function SkeletonCards({ count = 3 }) {
+  return (
+    <div className="space-y-4" role="status" aria-label="Loading">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="card p-5">
+          <div className="skeleton h-4 w-2/5 rounded-full" />
+          <div className="skeleton mt-3 h-3 w-4/5 rounded-full" />
+          <div className="skeleton mt-2 h-3 w-3/5 rounded-full" />
+          <div className="mt-4 flex gap-2">
+            <div className="skeleton h-6 w-20 rounded-full" />
+            <div className="skeleton h-6 w-24 rounded-full" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ErrorState({ error, onRetry }) {
   return (
     <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800 shadow-card">
@@ -67,10 +86,16 @@ export function StatCard({ label, value, hint, accent = false }) {
 
 export function SectionTitle({ title, subtitle, eyebrow }) {
   return (
-    <div className="mb-6">
-      {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
-      <h1 className="text-2xl font-extrabold tracking-tight text-ink-900 sm:text-3xl">{title}</h1>
-      {subtitle && <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-ink-500">{subtitle}</p>}
+    <div className="mb-6 flex items-start gap-3.5">
+      <span
+        className="mt-1 hidden h-11 w-1.5 shrink-0 rounded-full bg-gradient-to-b from-primary-600 via-violet-500 to-accent-500 sm:block"
+        aria-hidden="true"
+      />
+      <div className="min-w-0">
+        {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
+        <h1 className="text-2xl font-extrabold tracking-tight text-ink-900 sm:text-3xl">{title}</h1>
+        {subtitle && <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-ink-500">{subtitle}</p>}
+      </div>
     </div>
   );
 }
