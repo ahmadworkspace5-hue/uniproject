@@ -15,6 +15,7 @@ runs several keyword sets and aggregates + dedupes the results, capped
 at ``limit`` — so one discovery call returns a much fuller list than a
 single keyword. The single-keyword path is unchanged.
 """
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 from app.agents.base import BaseAgent
@@ -64,21 +65,36 @@ class DiscoveryAgent(BaseAgent):
         # bounded; a single keyword keeps the old behaviour (limit per source).
         per_keyword_limit = max(1, limit // len(keyword_list)) if len(keyword_list) > 1 else limit
 
-        for kw in keyword_list:
-            for fn in (search_nsf, search_nih, search_grants_gov):
-                try:
-                    items, st = fn(kw, per_keyword_limit, client=client)
-                except Exception as exc:  # noqa: BLE001
-                    items, st = [], {"source": fn.__name__, "status": "error", "reason": str(exc), "count": 0}
-                statuses.append(st)
-                if st["status"] != "ok":
-                    degraded = True
-                for item in items:
-                    item["type"] = opp_type
-                    if country:
-                        item["country"] = country
-                    if not is_duplicate_opportunity(item, opportunities):
-                        opportunities.append(item)
+        # Fetch every (keyword, source) pair in parallel: sequentially
+        # 6 keyword sets x 3 sources could take minutes when a source is
+        # slow, which looked like a hung page. Results are collected in
+        # the original order so dedupe and ranking stay deterministic.
+        jobs = [(kw, fn) for kw in keyword_list
+                for fn in (search_nsf, search_nih, search_grants_gov)]
+
+        def _fetch(job):
+            kw, fn = job
+            try:
+                return fn(kw, per_keyword_limit, client=client)
+            except Exception as exc:  # noqa: BLE001
+                return [], {"source": fn.__name__, "status": "error",
+                            "reason": str(exc), "count": 0}
+
+        if len(jobs) > 1:
+            with ThreadPoolExecutor(max_workers=min(6, len(jobs))) as pool:
+                results = list(pool.map(_fetch, jobs))
+        else:
+            results = [_fetch(jobs[0])]
+        for items, st in results:
+            statuses.append(st)
+            if st["status"] != "ok":
+                degraded = True
+            for item in items:
+                item["type"] = opp_type
+                if country:
+                    item["country"] = country
+                if not is_duplicate_opportunity(item, opportunities):
+                    opportunities.append(item)
         # Merge per-source statuses across keyword sets (sum counts, keep
         # the worst status) so "sources" stays one entry per source.
         merged = {}

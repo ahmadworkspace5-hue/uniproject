@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   daysUntilDeadline,
@@ -12,8 +12,8 @@ import {
   BackendDown,
   EmptyState,
   ErrorState,
-  Loading,
   SectionTitle,
+  SkeletonCards,
   btnGhost,
   btnPrimary,
   btnSecondary,
@@ -378,7 +378,18 @@ export default function MyMatches() {
     });
   }, []);
 
-  if (phase === "loading") return <Loading label="Checking your profile and finding your matches..." />;
+  if (phase === "loading") {
+    return (
+      <div>
+        <SectionTitle
+          eyebrow="Your journey · Step 2"
+          title="My Matches"
+          subtitle="Searching live sources against your confirmed profile — this can take up to a minute when a source is slow."
+        />
+        <SkeletonCards count={3} />
+      </div>
+    );
+  }
   if (error && isBackendUnreachable(error)) return <BackendDown error={error} />;
 
   const header = (
@@ -461,20 +472,14 @@ export default function MyMatches() {
   }
 
   const groups = result?.groups || {};
-  const allItems = useMemo(
-    () => [...(groups.best_match || []), ...(groups.partial_match || []), ...(groups.not_for_profile || [])],
-    [result]
-  );
-  const typeOptions = useMemo(
-    () => [...new Set(allItems.map((i) => i.type).filter(Boolean))].sort(),
-    [allItems]
-  );
-  const sourceOptions = useMemo(
-    () => [...new Set(allItems.map((i) => i.source).filter(Boolean))].sort(),
-    [allItems]
-  );
-  const applyFilters = useCallback(
-    (items) => {
+  const allItems = [
+    ...(groups.best_match || []),
+    ...(groups.partial_match || []),
+    ...(groups.not_for_profile || []),
+  ];
+  const typeOptions = [...new Set(allItems.map((i) => i.type).filter(Boolean))].sort();
+  const sourceOptions = [...new Set(allItems.map((i) => i.source).filter(Boolean))].sort();
+  const applyFilters = (items) => {
       const q = query.trim().toLowerCase();
       const filtered = (items || []).filter((item) => {
         if (openOnly && (isPastAward(item) || item.match?.expired)) return false;
@@ -504,9 +509,7 @@ export default function MyMatches() {
         }
         return (b.match?.score ?? 0) - (a.match?.score ?? 0);
       });
-    },
-    [query, typeFilter, sourceFilter, minScore, deadlineFilter, sortBy, openOnly]
-  );
+  };
   const best = applyFilters(groups.best_match);
   const partial = applyFilters(groups.partial_match);
   const beyond = applyFilters(groups.not_for_profile);
